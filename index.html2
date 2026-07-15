@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pioneer Car Radio Simulator</title>
+    <style>
+        :root {
+            --panel-color: #1a1a1a;
+            --screen-bg: #001122;
+            --text-color: #00ffcc;
+            --led-glow: #00ffcc;
+        }
+
+        body {
+            background-color: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Courier New', Courier, monospace;
+            user-select: none;
+        }
+
+        /* Teyp Ana Kasa */
+        .pioneer-frame {
+            background: linear-gradient(145deg, #2a2a2a, #0d0d0d);
+            border: 6px solid #333;
+            border-radius: 10px;
+            padding: 20px;
+            width: 650px;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.8), inset 0 2px 3px rgba(255,255,255,0.2);
+            position: relative;
+            transition: box-shadow 0.1s ease;
+        }
+
+        /* Ritme Duyarlı LED Işıklandırma Şeridi */
+        .led-strip {
+            position: absolute;
+            top: -3px; left: -3px; right: -3px; bottom: -3px;
+            border-radius: 8px;
+            border: 3px solid transparent;
+            pointer-events: none;
+            transition: border-color 0.1s ease, box-shadow 0.1s ease;
+        }
+
+        /* İç Panel */
+        .radio-panel {
+            background-color: var(--panel-color);
+            border-radius: 6px;
+            padding: 15px;
+            display: grid;
+            grid-template-columns: 140px 1fr;
+            gap: 20px;
+            align-items: center;
+        }
+
+        /* Sol Kontrol Alanı (Kadran ve Power) */
+        .left-controls {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .power-btn {
+            background: radial-gradient(#ff3333, #aa0000);
+            border: 2px solid #222;
+            border-radius: 50%;
+            width: 35px;
+            height: 35px;
+            cursor: pointer;
+            box-shadow: 0 0 5px rgba(255,0,0,0.5);
+            transition: transform 0.1s;
+        }
+        .power-btn:active { transform: scale(0.9); }
+
+        /* Büyük Kadran (Volume / Radio Tune) */
+        .dial-container {
+            position: relative;
+            width: 100px;
+            height: 100px;
+        }
+
+        .volume-dial {
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(#444, #111);
+            border: 4px solid #222;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.6);
+            transition: transform 0.1s ease;
+        }
+
+        /* Sağ Alan (Ekran ve Tuşlar) */
+        .right-content {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        /* Pioneer Dijital Ekran */
+        .pioneer-screen {
+            background-color: var(--screen-bg);
+            border: 3px solid #000;
+            border-radius: 4px;
+            padding: 12px;
+            height: 80px;
+            color: var(--text-color);
+            text-shadow: 0 0 8px var(--led-glow);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .screen-top {
+            display: flex;
+            justify-content: space-between;
+            font-size: 13px;
+            letter-spacing: 1px;
+        }
+
+        .screen-middle {
+            font-size: 22px;
+            font-weight: bold;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        /* İlerleme Çubuğu (Progress Bar) */
+        .progress-container {
+            width: 100%;
+            height: 6px;
+            background-color: #002244;
+            border-radius: 3px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            width: 0%;
+            height: 100%;
+            background-color: var(--text-color);
+            box-shadow: 0 0 5px var(--led-glow);
+            transition: width 0.2s linear;
+        }
+
+        /* Ana Kontrol Tuşları */
+        .main-buttons {
+            display: flex;
+            gap: 10px;
+            justify-content: space-between;
+        }
+
+        .btn {
+            background: linear-gradient(#333, #222);
+            border: 1px solid #111;
+            color: #bbb;
+            padding: 8px 12px;
+            font-size: 11px;
+            border-radius: 4px;
+            cursor: pointer;
+            flex: 1;
+            text-align: center;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+        }
+        .btn:active { background: #111; color: #fff; }
+        .btn.active { color: var(--text-color); text-shadow: 0 0 5px var(--led-glow); }
+
+        /* Radyo Hafıza Tuşları (1-6 Preset) */
+        .preset-buttons {
+            display: flex;
+            gap: 5px;
+        }
+        .preset-btn {
+            background: #222;
+            border: 1px solid #000;
+            color: #888;
+            padding: 6px;
+            font-size: 12px;
+            flex: 1;
+            cursor: pointer;
+            border-radius: 3px;
+        }
+        .preset-btn:active { background: #111; color: #fff; }
+
+        /* Gizli Ses Etiketleri */
+        audio { display: none; }
+    </style>
+</head>
+<body>
+
+    <!-- Web Audio API ve Hışırtı Sesi İçin -->
+    <audio id="hiss-audio" loop src="https://actions.google.com/sounds/v1/weather/rain_heavy_loud.ogg"></audio> <!-- Tıss efekti simülasyonu -->
+    <audio id="music-audio" src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"></audio>
+
+    <div class="pioneer-frame" id="frame">
+        <div class="led-strip" id="ledStrip"></div>
+        <div class="radio-panel">
+            
+            <!-- Sol Kumanda Alanı -->
+            <div class="left-controls">
+                <button class="power-btn" onclick="togglePower()" title="Açma / Kapama"></button>
+                <div class="dial-container">
+                    <div class="volume-dial" id="dial" onwheel="handleDialScroll(event)" onclick="handleDialClick()"></div>
+                </div>
+                <div style="color: #666; font-size: 10px; font-weight: bold;">VOLUME / TUNE</div>
+            </div>
+
+            <!-- Sağ Ekran ve Tuş Alanı -->
+            <div class="right-content">
+                <!-- Dijital Gösterge -->
+                <div class="pioneer-screen" id="screen">
+                    <div class="screen-top">
+                        <span id="mode-indicator">OFF</span>
+                        <span id="status-indicators">ST RPT SHF</span>
+                    </div>
+                    <div class="screen-middle" id="main-display">PIONEER</div>
+                    <div class="progress-container">
+                        <div class="progress-bar" id="progressBar"></div>
+                    </div>
+                </div>
+
+                <!-- Teyp Fonksiyon Tuşları -->
+                <div class="main-buttons">
+                    <button class="btn" onclick="switchSource()">SRC (MODE)</button>
+                    <button class="btn" onclick="prevTrack()">|<<</button>
+                    <button class="btn" onclick="togglePlay()">PLAY/PAUSE</button>
+                    <button class="btn" onclick="nextTrack()">>>|</button>
+                    <button class="btn" id="repeat-btn" onclick="toggleRepeat()">RPT</button>
+                    <button class="btn" id="shuffle-btn" onclick="toggleShuffle()">SHF</button>
+                    <button class="btn" onclick="changeLightMode()">LIGHT</button>
+                </div>
+
+                <!-- Radyo İstasyon Hafızası -->
+                <div class="preset-buttons">
+                    <button class="preset-btn" onmousedown="handlePreset(1)" onmouseup="clearPresetTimer()">1</button>
+                    <button class="preset-btn" onmousedown="handlePreset(2)" onmouseup="clearPresetTimer()">2</button>
+                    <button class="preset-btn" onmousedown="handlePreset(3)" onmouseup="clearPresetTimer()">3</button>
+                    <button class="preset-btn" onmousedown="handlePreset(4)" onmouseup="clearPresetTimer()">4</button>
+                    <button class="preset-btn" onmousedown="handlePreset(5)" onmouseup="clearPresetTimer()">5</button>
+                    <button class="preset-btn" onmousedown="handlePreset(6)" onmouseup="clearPresetTimer()">6</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // Sistem Durum Değişkenleri
+        let isPowerOn = false;
+        let currentSource = 'APP'; // 'APP' veya 'RADIO'
+        let volume = 15;
+        let isPlaying = false;
+        
+        // Müzik Listesi Özellikleri
+        let tracks = ["Pioneer Track 1", "Pioneer Track 2", "Pioneer Track 3"];
+        let currentTrackIndex = 0;
+        let isRepeat = false;
+        let isShuffle = false;
+
+        // Radyo Özellikleri
+        let currentFrequency = 97.8; // Başlangıç frekansı
+        let presets = {1: 88.0, 2: 92.4, 3: 96.0, 4: 100.2, 5: 104.5, 6: 106.0};
+        let presetTimer;
+
+        // Işık Modları
+        let lightModes = ['CYAN', 'RED', 'BLUE', 'GREEN', 'PARTY_RHYTHM'];
+        let currentLightModeIndex = 0;
+
+        // Elementler
+        const mainDisplay = document.getElementById('main-display');
+        const modeIndicator = document.getElementById('mode-indicator');
+        const progressBar = document.getElementById('progressBar');
+        const musicAudio = document.getElementById('music-audio');
+        const hissAudio = document.getElementById('hiss-audio');
+        const ledStrip = document.getElementById('ledStrip');
+        const frame = document.getElementById('frame');
+
+        // Ses Analizör Bağlantıları (Ritme Duyarlı Işık İçin)
+        let audioCtx, analyser, sourceNode, dataArray;
+        function initAudioAnalyzer() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                sourceNode = audioCtx.createMediaElementSource(musicAudio);
+                sourceNode.connect(analyser);
+                analyser.connect(audioCtx.destination);
+                analyser.fftSize = 32;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+                renderLights();
+            }
+        }
+
+        // Açma / Kapama Fonksiyonu (Animasyonlu)
+        function togglePower() {
+            isPowerOn = !isPowerOn;
+            if (isPowerOn) {
+                hissAudio.volume = 0.15;
+                // Açılış Animasyonu (PIONEER WELCOME)
+                mainDisplay.innerText = "WELCOME PIONEER";
+                modeIndicator.innerText = "LOAD...";
+                setTimeout(() => {
+                    if(isPowerOn) {
+                        updateScreen();
+                        applyLightMode();
+                    }
+                }, 1800);
+            } else {
+                // Kapanış
+                stopAllAudio();
+                mainDisplay.innerText = "GOODBYE";
+                modeIndicator.innerText = "OFF";
+                progressBar.style.width = '0%';
+                setTimeout(() => {
+                    if(!isPowerOn) {
+                        mainDisplay.innerText = "";
+                        ledStrip.style.borderColor = 'transparent';
+                        ledStrip.style.boxShadow = 'none';
+                    }
+                }, 1000);
+            }
+        }
+
+        // Ekran Güncelleme Sihirbazı
+        function updateScreen() {
+            if (!isPowerOn) return;
+            if (currentSource === 'APP') {
+                modeIndicator.innerText = "MEDIA APP";
+                mainDisplay.innerText = tracks[currentTrackIndex];
+            } else {
+                modeIndicator.innerText = "FM RADIO";
+                mainDisplay.innerText = currentFrequency.toFixed(1) + " MHz";
+                progressBar.style.width = '0%';
+            }
+        }
+
+        // Kaynak Değiştirme (SRC)
+        function switchSource() {
+            if (!isPowerOn) return;
+            stopAllAudio();
+            currentSource = currentSource === 'APP' ? 'RADIO' : 'APP';
+            updateScreen();
+            if(currentSource === 'RADIO' && isPlaying) {
+                hissAudio.play();
+            }
+        }
+
+        // Oynat / Durdur (Play / Pause)
+        function togglePlay() {
+            if (!isPowerOn) return;
+            isPlaying = !isPlaying;
+            if (isPlaying) {
+                if (currentSource === 'APP') {
+                    initAudioAnalyzer();
+                    musicAudio.play();
+                } else {
+                    hissAudio.play();
+                }
+            } else {
+                stopAllAudio();
+            }
+        }
+
+        function stopAllAudio() {
+            musicAudio.pause();
+            hissAudio.pause();
+        }
+
+        // Şarkı İlerleme Çubuğu Takibi
+        musicAudio.addEventListener('timeupdate', () => {
+            if (isPowerOn && currentSource === 'APP') {
+                const percent = (musicAudio.currentTime / musicAudio.duration) * 100;
+                progressBar.style.width = percent + '%';
+                
+                // Zamanı Ekranda Göster
+                let min = Math.floor(musicAudio.currentTime / 60);
+                let sec = Math.floor(musicAudio.currentTime % 60);
+                modeIndicator.innerText = `${min.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')} APP`;
+            }
+        });
+
+        // Şarkı Bittiğinde Otomatik Sonrakine Geçiş
+        musicAudio.addEventListener('ended', () => {
+            if (isRepeat) {
+                musicAudio.currentTime = 0;
+                musicAudio.play();
+            } else {
+                nextTrack();
+            }
+        });
+
+        // Sonraki / Önceki Parça
+        function nextTrack() {
+            if (!isPowerOn) return;
+            if (currentSource === 'APP') {
+                if (isShuffle) {
+                    currentTrackIndex = Math.floor(Math.random() * tracks.length);
+                } else {
+                    currentTrackIndex = (currentTrackIndex + 1) % tracks.length;
+                }
+                musicAudio.currentTime = 0;
+                updateScreen();
+                if (isPlaying) musicAudio.play();
+            } else {
+                // Radyoda Frekans Atla
+                currentFrequency = Math.min(108.0, currentFrequency + 0.2);
+                updateScreen();
+            }
+        }
+
+        function prevTrack() {
+            if (!isPowerOn) return;
+            if (currentSource === 'APP') {
+                currentTrackIndex = (currentTrackIndex - 1 + tracks.length) % tracks.length;
+                musicAudio.currentTime = 0;
+                updateScreen();
+                if (isPlaying) musicAudio.play();
+            } else {
+                currentFrequency = Math.max(87.5, currentFrequency - 0.2);
+                updateScreen();
+            }
+        }
+
+        // Döndürülebilen Kadran ile Ses Seviyesi veya Frekans Ayarı
+        function handleDialScroll(event) {
+            if (!isPowerOn) return;
+            event.preventDefault();
+            if (currentSource === 'APP') {
+                // Ses Değişimi
+                if (event.deltaY < 0) volume = Math.min(30, volume + 1);
+                else volume = Math.max(0, volume - 1);
+                mainDisplay.innerText = "VOL: " + volume;
+                musicAudio.volume = volume / 30;
+                clearTimeout(window.volTimeout);
+                window.volTimeout = setTimeout(updateScreen, 1000);
+            } else {
+                // İnce Frekans Ayarı
+                if (event.deltaY < 0) currentFrequency = Math.min(108.0, currentFrequency + 0.1);
+                else currentFrequency = Math.max(87.5, currentFrequency - 0.1);
+                updateScreen();
+            }
+        }
+
+        // Işık Modları Değişimi
+        function changeLightMode() {
+            if (!isPowerOn) return;
+            currentLightModeIndex = (currentLightModeIndex + 1) % lightModes.length;
+            applyLightMode();
+        }
+
+        function applyLightMode() {
+            const mode = lightModes[currentLightModeIndex];
+            if (mode === 'CYAN') setColors('#00ffcc', '#001122');
+            if (mode === 'RED') setColors('#ff3333', '#220000');
+            if (mode === 'BLUE') setColors('#3333ff', '#000022');
+            if (mode === 'GREEN') setColors('#33ff33', '#002200');
+            if (mode === 'PARTY_RHYTHM') mainDisplay.innerText = "RHYTHM LED ON";
+        }
+
+        function setColors(led, bg) {
+            document.documentElement.style.setProperty('--text-color', led);
+            document.documentElement.style.setProperty('--led-glow', led);
+            document.documentElement.style.setProperty('--screen-bg', bg);
+            ledStrip.style.borderColor = led;
+            ledStrip.style.boxShadow = `0 0 12px ${led}`;
+        }
+
+        // Müziğin Ritmini Analiz Edip Işıkları Patlatma (Audio Visualizer)
+        function renderLights() {
+            if (!isPowerOn) {
+                requestAnimationFrame(renderLights);
+                return;
+            }
+            if (lightModes[currentLightModeIndex] === 'PARTY_RHYTHM' && analyser && isPlaying && currentSource === 'APP') {
+                analyser.getByteFrequencyData(dataArray);
+                let sum = 0;
+                for (let i = 0; i < dataArray.length; i++) sum += dataArray[i];
+                let avg = sum / dataArray.length; // Ritmin şiddeti
+                
+                let dynamicHue = (avg * 1.5) % 360;
+                let glowIntensity = Math.min(30, avg / 4);
+                
+                ledStrip.style.borderColor = `hsl(${dynamicHue}, 100%, 50%)`;
+                ledStrip.style.boxShadow = `0 0 ${glowIntensity}px hsl(${dynamicHue}, 100%, 50%)`;
+                document.documentElement.style.setProperty('--text-color', `hsl(${dynamicHue}, 100%, 50%)`);
+            }
+            requestAnimationFrame(renderLights);
+        }
+
+        // Shuffle ve Repeat Buton Kontrolleri
+        function toggleRepeat() {
+            if (!isPowerOn) return;
+            isRepeat = !isRepeat;
+            document.getElementById('repeat-btn').classList.toggle('active', isRepeat);
+        }
+
+        function toggleShuffle() {
+            if (!isPowerOn) return;
+            isShuffle = !isShuffle;
+            document.getElementById('shuffle-btn').classList.toggle('active', isShuffle);
+        }
+
+        // Radyo İstasyonunu Hafızaya Alma (Basılı Tutma) ve Seçme Kontrolü
+        function handlePreset(num) {
+            if (!isPowerOn || currentSource !== 'RADIO') return;
+            // Basılı tutulduğunda o kanalı kaydet (1.5 saniye)
+            presetTimer = setTimeout(() => {
+                presets[num] = currentFrequency;
+                mainDisplay.innerText = `CH${num} SAVED: ${currentFrequency.toFixed(1)}`;
+                setTimeout(updateScreen, 1200);
+            }, 1500);
+
+            // Eğer basılı tutulmadıysa direkt kanala git (Kısa basış tespiti up fonksiyonunda)
+            window.presetClicked = num;
+        }
+
+        function clearPresetTimer() {
+            clearTimeout(presetTimer);
+            if (window.presetClicked && isPowerOn && currentSource === 'RADIO') {
+                currentFrequency = presets[window.presetClicked];
+                updateScreen();
+                window.presetClicked = null;
+            }
+        }
+    </script>
+</body>
+</html>
